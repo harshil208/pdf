@@ -408,9 +408,24 @@ window.pdfToDocx = async function pdfToDocx(bytes) {
     const page = await doc.getPage(i);
     const content = await page.getTextContent();
 
-    // Sort items by Y (descending) then by X (ascending)
+    // Detect Y-axis direction based on extraction order, falling back to standard if undetermined
+    // Many PDF generators output text in visual order. If the first item has a smaller Y than the last,
+    // it implies Y is increasing downwards (top-to-bottom layout).
+    let isTopDown = false;
+    const validItems = content.items.filter(item => item.str.trim());
+    if (validItems.length > 1) {
+      const firstY = validItems[0].transform[5];
+      const lastY = validItems[validItems.length - 1].transform[5];
+      if (firstY < lastY) {
+        isTopDown = true;
+      }
+    }
+
+    // Sort items by Y then by X
     const items = content.items.sort((a, b) => {
-      const yDiff = b.transform[5] - a.transform[5];
+      const yDiff = isTopDown
+        ? a.transform[5] - b.transform[5] // Ascending Y
+        : b.transform[5] - a.transform[5]; // Descending Y
       if (Math.abs(yDiff) > 4) return yDiff;
       return a.transform[4] - b.transform[4];
     });
@@ -455,7 +470,9 @@ window.pdfToDocx = async function pdfToDocx(bytes) {
       const isBold = fontName.includes("bold") || fontName.includes("black");
 
       if (lastY !== null) {
-        const yDiff = lastY - item.transform[5];
+        const yDiff = isTopDown
+          ? item.transform[5] - lastY
+          : lastY - item.transform[5];
 
         if (yDiff > fontSize * 1.2) {
           // Large vertical gap -> new paragraph
