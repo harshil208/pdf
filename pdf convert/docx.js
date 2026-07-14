@@ -96,7 +96,7 @@ window.buildDocx = function buildDocx(paragraphs, title = "Document") {
           <w:bottom w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>
           <w:right  w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>
         </w:tcBorders>
-        ${isHeader ? '<w:shd w:val="clear" w:color="auto" w:fill="2E74B5"/>' : ''}
+        ${isHeader ? '<w:shd w:val="clear" w:color="auto" w:fill="2E74B5"/>' : '<w:shd w:val="clear" w:color="auto" w:fill="auto"/>'}
       </w:tcPr>
       <w:p>
         <w:pPr><w:spacing w:before="40" w:after="40"/></w:pPr>
@@ -156,7 +156,7 @@ window.buildDocx = function buildDocx(paragraphs, title = "Document") {
 
   /* ── document.xml ── */
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
   xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas"
   xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
   xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -166,7 +166,6 @@ window.buildDocx = function buildDocx(paragraphs, title = "Document") {
   xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing"
   xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
   xmlns:w10="urn:schemas-microsoft-com:office:word"
-  xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
   xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"
   xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"
   xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk"
