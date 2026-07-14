@@ -393,3 +393,112 @@ window.pptxToPdf = async function pptxToPdf(bytes) {
   pdfDoc.setCreator("Oneshot-pdf");
   return await pdfDoc.save({ useObjectStreams: true });
 };
+
+/* ══════════════════════════════════════════════════════════════
+   PDF → DOCX (100% on-device, no server)
+   Uses: pdf.js (pdfjsLib) + docx.js (window.buildDocx)
+══════════════════════════════════════════════════════════════ */
+window.pdfToDocx = async function pdfToDocx(bytes) {
+  if (!window.pdfjsLib) throw new Error("pdf.js is not loaded.");
+
+  const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
+  const paragraphs = [];
+
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+
+    // Sort items by Y (descending) then by X (ascending)
+    const items = content.items.sort((a, b) => {
+      const yDiff = b.transform[5] - a.transform[5];
+      if (Math.abs(yDiff) > 4) return yDiff;
+      return a.transform[4] - b.transform[4];
+    });
+
+    let currentPara = "";
+    let lastY = null;
+    let lastX = null;
+    let lastWidth = null;
+    let currentBold = false;
+    let currentFontSize = 0;
+
+    const pushPara = () => {
+      if (!currentPara.trim()) return;
+      let type = "normal";
+
+      // Basic heuristic for headings/subheadings
+      if (currentFontSize >= 16) type = "heading";
+      else if (currentFontSize >= 13 && currentBold) type = "subheading";
+
+      let text = currentPara.trim();
+      let level = 0;
+
+      // Detect bullets
+      const bulletMatch = text.match(/^[•\-\u2022\u25E6\u2023o]\s+/);
+      if (bulletMatch) {
+        type = "bullet";
+        text = text.replace(/^[•\-\u2022\u25E6\u2023o]\s+/, "");
+      }
+
+      paragraphs.push({ type, text, bold: currentBold, level });
+      currentPara = "";
+      currentBold = false;
+    };
+
+    for (const item of items) {
+      const text = item.str;
+      // Skip empty strings if they don't provide structural meaning
+      if (!text.trim() && text.length === 0) continue;
+
+      const fontSize = Math.abs(item.transform[3]);
+      const fontName = (item.fontName || "").toLowerCase();
+      const isBold = fontName.includes("bold") || fontName.includes("black");
+
+      if (lastY !== null) {
+        const yDiff = lastY - item.transform[5];
+
+        if (yDiff > fontSize * 1.2) {
+          // Large vertical gap -> new paragraph
+          if (yDiff > fontSize * 2 || currentPara.length < 80) {
+            pushPara();
+            currentFontSize = fontSize;
+          } else {
+            // Likely a line wrap inside a paragraph
+            if (!currentPara.endsWith(" ") && !currentPara.endsWith("-")) {
+              currentPara += " ";
+            }
+          }
+        } else {
+          // Same line -> check horizontal gap
+          const gap = item.transform[4] - (lastX + lastWidth);
+          if (gap > fontSize * 0.25 && !currentPara.endsWith(" ")) {
+            currentPara += " ";
+          }
+        }
+      } else {
+        currentFontSize = fontSize;
+      }
+
+      currentPara += text;
+      // Keep bold formatting if at least part of the paragraph is bold
+      currentBold = currentBold || isBold;
+
+      lastY = item.transform[5];
+      lastX = item.transform[4];
+      lastWidth = item.width || (text.length * fontSize * 0.5);
+    }
+
+    pushPara();
+
+    if (i < doc.numPages && paragraphs.length > 0) {
+      paragraphs.push({ type: "pagebreak" });
+    }
+  }
+
+  // Fallback if the PDF had no text (e.g., scanned without OCR layer yet)
+  if (paragraphs.length === 0) {
+    paragraphs.push({ type: "normal", text: "(No extractable text found in this PDF.)" });
+  }
+
+  return window.buildDocx(paragraphs, "Converted Document");
+};
